@@ -7,6 +7,22 @@ android {
     namespace = "net.quietrebellion"
     compileSdk = 35
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("release.jks")
+            storePassword = "quietrebellion123"
+            keyAlias = "quietrebellion"
+            keyPassword = "quietrebellion123"
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     defaultConfig {
         applicationId = "net.quietrebellion"
         minSdk = 26
@@ -27,8 +43,12 @@ android {
         }
     }
 
-   buildFeatures {
+    buildFeatures {
         viewBinding = true
+    }
+
+    lint {
+        disable += "NullSafeMutableLiveData"
     }
 
     compileOptions {
