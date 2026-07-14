@@ -30,9 +30,8 @@ jobs:
         run: chmod +x android/gradlew
 
       - name: Build Release APK
-        run: |
-          cd android/app
-          ../../gradlew assembleRelease
+        working-directory: android
+        run: ./gradlew :app:assembleRelease
 
       - name: Sign APK
         uses: r0adkll/sign-android-release@v1
