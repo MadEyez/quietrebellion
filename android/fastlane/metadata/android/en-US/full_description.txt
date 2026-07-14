@@ -1,0 +1,28 @@
+Quiet Rebellion lets you control Bose headphones directly over Bluetooth — no Bose app, no internet connection, no account required.
+
+It speaks the BMAP protocol (Bose Messaging and Protocol) natively over Bluetooth RFCOMM, the same channel the official app uses. No secrets are extracted and no encryption is broken; the headphones accept settings commands without authentication.
+
+<b>Confirmed working</b>
+• Bose QuietComfort Ultra Headphones (2nd Gen) — tested on physical hardware
+
+<b>Expected to work (same protocol, untested on Android)</b>
+• Bose QuietComfort Ultra Earbuds (2nd Gen) — uses identical BMAP configuration; verified in the desktop library
+
+<b>Not yet supported on Android</b>
+• QuietComfort 35 / 35 II — the BMAP protocol for these models is fully understood and verified on Linux/Windows (different RFCOMM channel, different feature set), but the Android integration has not been tested on real hardware yet. Contributions welcome.
+• QuietComfort 45, NC Headphones 700, and other models — protocol not yet mapped.
+
+<b>Features (QC Ultra 2nd Gen)</b>
+• Noise cancellation level slider (0–10)
+• Wind block toggle
+• 3-band equalizer (bass / mid / treble, ±10 dB)
+• Spatial / immersive audio modes
+• Preset and custom listening mode profiles
+• Multi-point connection toggle
+• No background service, no tracking, no analytics
+
+<b>Pre-alpha</b>
+Core features work. Expect rough edges. Bug reports and device contributions welcome on GitHub.
+
+This app is free and open-source software, licensed under the MIT License.
+
