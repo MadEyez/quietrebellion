@@ -123,8 +123,8 @@ class QuietRebellionService : Service() {
     private fun startPolling() {
         pollJob?.cancel()
         // ponytail: polls battery+mode every 30s when app is backgrounded and screen is on.
-        // Ceiling: changes appear up to 30s late in notification/widget.
-        // Upgrade: unsolicited BMAP STATUS listener if device sends them.
+        // Ceiling: changes appear up to 30s late in notification.
+        // Tested 2026-07-14: device sends no unsolicited STATUS packets on button press → polling only.
         pollJob = scope.launch {
             while (true) {
                 delay(30_000)

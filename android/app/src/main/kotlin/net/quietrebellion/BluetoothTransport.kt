@@ -25,7 +25,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 
-private const val TAG = "BoseCtl"
+private const val TAG = "QuietRebellion"
 
 class BluetoothTransport private constructor(
     private val inp: InputStream,
@@ -106,6 +106,7 @@ class BluetoothTransport private constructor(
             return t
         }
     }
+
 
     suspend fun sendRecv(packet: ByteArray, drain: Boolean = false): ByteArray = mutex.withLock {
         withContext(Dispatchers.IO) { out.write(packet); out.flush() }

@@ -7,11 +7,12 @@ package net.quietrebellion
 import android.util.Log
 import java.io.Closeable
 
-private const val TAG = "BoseCtl"
+private const val TAG = "QuietRebellion"
 
 class BoseProtocolException(message: String) : Exception(message)
 
 class BoseConnection(private val transport: BluetoothTransport) : Closeable {
+
 
     // ── Read operations ───────────────────────────────────────────────────────
 

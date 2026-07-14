@@ -48,8 +48,8 @@ class MainActivity : AppCompatActivity() {
             } else {
                 ensurePermissionsThenConnect()
             }
-            // ponytail: polls every 10s while app is open; ceiling: ~10s staleness for battery/mode.
-            // fetchAndRefresh dauert ~3s → effektiver Zyklus ~13s; kürzer lohnt nicht (nichts ändert sich schneller).
+            // ponytail: polls every 10s while app is open; ceiling: ~10s staleness.
+            // Gerät sendet keine unsolicited STATUS-Pakete bei Knopfdruck (getestet 2026-07-14).
             pollJob = lifecycleScope.launch {
                 while (true) {
                     delay(10_000)
@@ -484,6 +484,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
 
     /** Run a suspending BMAP command, show error toast on failure. */
     private fun sendCmd(block: suspend () -> Unit) {

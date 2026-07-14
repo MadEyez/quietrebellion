@@ -32,7 +32,7 @@ object QcUltra2 {
     val Multipoint    = 1.toByte() to 10.toByte()  // GET/SETGET multipoint
     val Sidetone      = 1.toByte() to 11.toByte()  // GET/SETGET sidetone
     val Battery       = 2.toByte() to 2.toByte()   // GET → [percent]
-    val ChargingState = 2.toByte() to 3.toByte()   // GET → [0=not charging, 1=charging]
+    val ChargingState = 2.toByte() to 5.toByte()   // GET → [0=not charging, 1=charging] (capture confirmed: [2.5])
     val PairedDevices = 4.toByte() to 4.toByte()   // GET → paired MAC list
     val Routing       = 4.toByte() to 12.toByte()  // START → switch audio device
     val Source        = 5.toByte() to 1.toByte()   // GET → active audio source
