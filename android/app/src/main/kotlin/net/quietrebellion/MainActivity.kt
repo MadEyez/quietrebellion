@@ -48,10 +48,11 @@ class MainActivity : AppCompatActivity() {
             } else {
                 ensurePermissionsThenConnect()
             }
-            // ponytail: polls every 15s while app is open; ceiling: ~15s staleness for battery/mode.
+            // ponytail: polls every 10s while app is open; ceiling: ~10s staleness for battery/mode.
+            // fetchAndRefresh dauert ~3s → effektiver Zyklus ~13s; kürzer lohnt nicht (nichts ändert sich schneller).
             pollJob = lifecycleScope.launch {
                 while (true) {
-                    delay(15_000)
+                    delay(10_000)
                     if (conn != null) fetchAndRefresh()
                 }
             }
