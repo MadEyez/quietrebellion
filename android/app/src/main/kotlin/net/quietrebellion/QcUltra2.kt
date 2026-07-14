@@ -26,21 +26,34 @@ object QcUltra2 {
     val BMAP_UUID: UUID = UUID.fromString("00000000-deca-fade-deca-deafdecacaff")
 
     // ── Feature Addresses [fblock, func] ─────────────────────────────────────
-    val Firmware      = 0.toByte() to 5.toByte()   // GET → ASCII version string
-    val ProductName   = 1.toByte() to 2.toByte()   // GET → [flag, ...utf8_name]
-    val Eq            = 1.toByte() to 7.toByte()   // GET/SETGET EQ bands
-    val Multipoint    = 1.toByte() to 10.toByte()  // GET/SETGET multipoint
-    val Sidetone      = 1.toByte() to 11.toByte()  // GET/SETGET sidetone
-    val Battery       = 2.toByte() to 2.toByte()   // GET → [percent]
-    val ChargingState = 2.toByte() to 5.toByte()   // GET → [0=not charging, 1=charging] (capture confirmed: [2.5])
-    val PairedDevices = 4.toByte() to 4.toByte()   // GET → paired MAC list
-    val Routing       = 4.toByte() to 12.toByte()  // START → switch audio device
-    val Source        = 5.toByte() to 1.toByte()   // GET → active audio source
-    val GetAllModes   = 31.toByte() to 1.toByte()  // START → drain STATUS [31.6]
-    val CurrentMode   = 31.toByte() to 3.toByte()  // GET/START mode index
+    // fblock 0: DeviceIdentification
+    val Firmware        = 0.toByte() to 5.toByte()   // GET → ASCII version string
+    val SerialNumber    = 0.toByte() to 7.toByte()   // GET → ASCII serial "085958M52930303AE"
+    val ModelName       = 0.toByte() to 15.toByte()  // GET → ASCII "Bose QC Ultra 2 HP"
+    val BtAddress       = 0.toByte() to 6.toByte()   // GET → own 6-byte BT MAC
+    // fblock 1: Settings
+    val ProductName     = 1.toByte() to 2.toByte()   // GET → [flag, ...utf8_name]
+    val VoicePrompts    = 1.toByte() to 3.toByte()   // GET/SETGET voice prompts; bit6=enabled, bits4-0=lang
+    val Eq              = 1.toByte() to 7.toByte()   // GET/SETGET EQ bands
+    val Multipoint      = 1.toByte() to 10.toByte()  // GET/SETGET multipoint
+    val Sidetone        = 1.toByte() to 11.toByte()  // GET/SETGET sidetone
+    // fblock 2: Battery
+    val Battery         = 2.toByte() to 2.toByte()   // GET → [percent, ...]
+    val ChargingState   = 2.toByte() to 5.toByte()   // GET → [0=not charging, 1=charging]
+    // fblock 4: DeviceManagement
+    val PairedDevices   = 4.toByte() to 4.toByte()   // GET → paired MAC list
+    val ConnectedHost   = 4.toByte() to 9.toByte()   // GET → 6-byte MAC of connected BT host
+    val Routing         = 4.toByte() to 12.toByte()  // START → switch audio device
+    // fblock 5: AudioManagement
+    val Source          = 5.toByte() to 1.toByte()   // GET → active audio source
+    val Volume          = 5.toByte() to 5.toByte()   // GET → [max_steps, current_step]
+    // fblock 31: AudioModes
+    val GetAllModes     = 31.toByte() to 1.toByte()  // START → drain STATUS [31.6]
+    val CurrentMode     = 31.toByte() to 3.toByte()  // GET/START mode index
+    // (31,4) default_mode removed in firmware 8.x — returns ERROR on GET
     val ModeConfigStatus = 31.toByte() to 6.toByte()
-    val AudioSettings = 31.toByte() to 10.toByte() // GET/SETGET 5-byte audio config
-    val Favorites     = 31.toByte() to 8.toByte()  // GET/SETGET favorite modes bitmask
+    val Favorites       = 31.toByte() to 8.toByte()  // GET/SETGET [total, 0, bitmask]
+    val AudioSettings   = 31.toByte() to 10.toByte() // GET/SETGET 5-byte audio config
 
     val MODE_NAMES = mapOf(0 to "Quiet", 1 to "Aware", 2 to "Immersion", 3 to "Cinema")
 
@@ -53,6 +66,34 @@ object QcUltra2 {
 
     fun parseProductName(p: ByteArray): String =
         if (p.size > 1) String(p, 1, p.size - 1, Charsets.UTF_8).trimEnd('\u0000') else ""
+
+    /** Parse own BT MAC or connected-host MAC from 6-byte payload. */
+    fun parseMac(p: ByteArray): String? {
+        if (p.size < 6) return null
+        return p.take(6).joinToString(":") { "%02X".format(it) }
+    }
+
+    /** Parse volume GET [5.5]. Returns (currentStep, maxSteps). */
+    fun parseVolume(p: ByteArray): Pair<Int, Int> {
+        if (p.size < 2) return 0 to 31
+        return (p[1].toInt() and 0xFF) to (p[0].toInt() and 0xFF)
+    }
+
+    /** Parse voice prompts GET [1.3].
+     *  Byte 0: bit6=enabled, bits4-0=language ID.
+     *  Bytes 3-6 (if present): 32-bit LE bitmask of supported language IDs.
+     */
+    fun parseVoicePrompts(p: ByteArray): Pair<Boolean, Int> {
+        if (p.isEmpty()) return false to 0
+        val enabled = (p[0].toInt() shr 6) and 1 == 1
+        val lang    = p[0].toInt() and 0x1F
+        return enabled to lang
+    }
+
+    fun buildVoicePrompts(enabled: Boolean, languageId: Int): ByteArray {
+        val byte0 = ((if (enabled) 1 else 0) shl 6) or (languageId and 0x1F)
+        return byteArrayOf(byte0.toByte())
+    }
 
     fun parseAudioSettings(p: ByteArray): AudioSettings {
         if (p.size < 5) return AudioSettings(0, true, SpatialMode.Off, false, false)

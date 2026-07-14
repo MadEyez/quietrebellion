@@ -91,6 +91,10 @@ def cmd_status(dev):
     row("AutoPause", "on" if s.auto_pause else "off",
         C_GREEN if s.auto_pause else C_DIM)
     row("Prompts", "%s (%s)" % ("on" if s.prompts_enabled else "off", s.prompts_language))
+    if s.volume is not None:
+        cur, mx = s.volume
+        vol_bar = "\u2588" * cur + "\u2591" * (mx - cur)
+        row("Volume", "%s %d/%d" % (vol_bar, cur, mx))
 
 
 def cmd_profiles(dev):
@@ -266,8 +270,9 @@ def usage():
     cmd("multipoint on|off", "Toggle multipoint connection")
     cmd("autopause on|off", "Toggle auto play/pause on remove")
     cmd("autoanswer on|off", "Toggle auto-answer calls")
-    cmd("prompts on|off", "Toggle voice prompts")
-    print()
+        cmd("prompts on|off", "Toggle voice prompts [BROKEN in fw 8.x — SETGET accepted but no effect]")
+        cmd("volume [0-31]", "Get/set hardware volume (stream must be active)")
+        print()
 
     section("Routing")
     cmd("source", "Show active audio source (BT/aux/none)")
@@ -416,6 +421,15 @@ def main():
                 dev.set_prompts(val)
             enabled, lang = dev.prompts()
             print("%s (%s)" % ("on" if enabled else "off", lang))
+        elif cmd == "volume":
+            if len(sys.argv) > 2:
+                step = int(sys.argv[2])
+                dev.set_volume(step)
+            try:
+                cur, mx = dev.volume()
+                print("%d/%d" % (cur, mx))
+            except Exception:
+                print("(unavailable — start audio stream first)")
         elif cmd == "spatial":
             if len(sys.argv) < 3:
                 print("Usage: bosectl spatial <off|room|head>", file=sys.stderr)

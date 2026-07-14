@@ -11,6 +11,10 @@
  *   quiet-rebellion --set-mode immersion     switch to Immersion (spatial + head tracking)
  *   quiet-rebellion --set-mode cinema        switch to Cinema (spatial, fixed stage)
  *   quiet-rebellion --set-cnc <0-10>         set noise cancellation level
+ *   quiet-rebellion --set-volume <0-31>      set hardware volume (requires active audio stream)
+ *   quiet-rebellion --dump                   raw GET every known fblock.func (RE mode)
+ *   quiet-rebellion --scan                   probe ALL fblock.func combos (discovery mode)
+ *   quiet-rebellion --raw <hex>              send raw BMAP packet, print response
  *   quiet-rebellion --debug                  enable hex-dump of all BMAP packets
  *   quiet-rebellion --help                   show this help
  */
@@ -38,10 +42,17 @@ if (!AttachConsole(-1))   // -1 = ATTACH_PARENT_PROCESS
     AllocConsole();        // fallback: create a new console window
 
 // ─── Argument parsing ──────────────────────────────────────────────────────────
-bool   debug   = args.Contains("--debug");
-bool   help    = args.Contains("--help") || args.Contains("-h");
-string? setMode = ArgValue(args, "--set-mode");
-string? setCnc  = ArgValue(args, "--set-cnc");
+bool   debug        = args.Contains("--debug");
+bool   help         = args.Contains("--help") || args.Contains("-h");
+bool   dump         = args.Contains("--dump");
+bool   scan         = args.Contains("--scan");
+bool   probeVolume    = args.Contains("--probe-volume");
+bool   probeStream    = args.Contains("--probe-stream");
+bool   batteryMetric  = args.Contains("--battery-metric");
+string? rawHex      = ArgValue(args, "--raw");
+string? setMode     = ArgValue(args, "--set-mode");
+string? setCnc      = ArgValue(args, "--set-cnc");
+string? setVolume   = ArgValue(args, "--set-volume");
 
 if (help)
 {
@@ -53,8 +64,12 @@ if (help)
 
         Options:
           (none)               Launch system tray control
+          --dump               Raw GET every known fblock.func (firmware RE mode)
+          --scan               Probe ALL [fblock.func] combinations (discovery)
+          --raw <hex>          Send raw BMAP hex packet, print response (e.g. 050502010a)
           --set-mode <name>    Switch mode: quiet | aware | immersion | cinema
           --set-cnc  <0-10>   Set noise cancellation level
+          --set-volume <0-31>  Set hardware volume (requires active audio stream)
           --debug              Hex-dump every BMAP packet sent/received
           --help               Show this help
 
@@ -83,7 +98,31 @@ Console.WriteLine("Connected (RFCOMM/BMAP).\n");
 // ─── Execute command or print status ─────────────────────────────────────────
 try
 {
-    if (setMode is not null)
+    if (dump)
+    {
+        await conn.DumpAllAsync();
+    }
+    else if (scan)
+    {
+        await conn.ScanAsync();
+    }
+    else if (probeVolume)
+    {
+        await conn.ProbeVolumeAsync();
+    }
+    else if (probeStream)
+    {
+        await conn.ProbeStreamAsync();
+    }
+    else if (batteryMetric)
+    {
+        await conn.BatteryMetricAsync();
+    }
+    else if (rawHex is not null)
+    {
+        await conn.SendRawAsync(rawHex);
+    }
+    else if (setMode is not null)
     {
         if (QcUltra2.ModeIndexByName.TryGetValue(setMode, out int idx))
         {
@@ -107,6 +146,17 @@ try
         }
         Console.WriteLine($"Setting CNC level → {level}");
         await conn.SetCncLevelAsync(level);
+        Console.WriteLine("Done.");
+    }
+    else if (setVolume is not null)
+    {
+        if (!int.TryParse(setVolume, out int level))
+        {
+            Console.Error.WriteLine($"--set-volume requires an integer 0–31, got: {setVolume}");
+            return 1;
+        }
+        Console.WriteLine($"Setting volume level → {level}");
+        await conn.SetVolumeLevelAsync(level);
         Console.WriteLine("Done.");
     }
     else

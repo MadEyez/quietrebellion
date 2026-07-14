@@ -73,10 +73,12 @@ class MainActivity : AppCompatActivity() {
     private var eqBands          = listOf<EqBand>()
     private var sidetone         = 0
     private var multipoint       = false
+    private var voicePromptsOn   = false
     private var favorites        = setOf<Int>()
     private var favoritesTotalModes = 11
     private var pairedMacs       = listOf<String>()
     private var activeMac: String? = null
+    private var volumeStep: Int? = null  // null = no active stream
 
     // Guards against re-entrant UI updates triggering command sends
     private var updatingUi = false
@@ -209,11 +211,11 @@ class MainActivity : AppCompatActivity() {
     private fun connectTo(device: android.bluetooth.BluetoothDevice) {
         lifecycleScope.launch {
             try {
-                setStatus("Connecting to ${device.name}…")
-                boseService?.detach()
+                    setStatus("Connecting to ${device.name}…")
+                    boseService?.detach()
 
-                val transport = BluetoothTransport.connectDirect(device)
-                val connection = BoseConnection(transport)
+                    val transport = BluetoothTransport.connectDirect(device)
+                    val connection = BoseConnection(transport)
                 Log.d("BoseCtl", "Socket connected to ${device.name}")
 
                 getSharedPreferences("prefs", MODE_PRIVATE).edit()
@@ -241,6 +243,8 @@ class MainActivity : AppCompatActivity() {
             eqBands          = c.eq()
             sidetone         = c.sidetone()
             multipoint       = c.multipoint()
+            voicePromptsOn   = try { c.voicePrompts().first } catch (_: Exception) { false }
+            volumeStep       = try { c.volume()?.first } catch (_: Exception) { null }
             val (favSet, favTotal) = try { c.favorites() } catch (_: Exception) { setOf<Int>() to 11 }
             favorites           = favSet
             favoritesTotalModes = favTotal
@@ -281,6 +285,8 @@ class MainActivity : AppCompatActivity() {
             applyEq()
             applySidetone()
             b.swMultipoint.isChecked = multipoint
+            b.swVoicePrompts.isChecked = voicePromptsOn
+            applyVolume()
             applyPairedDevices()
         } finally {
             updatingUi = false
@@ -350,6 +356,18 @@ class MainActivity : AppCompatActivity() {
             else -> b.rbSidetoneOff.id
         }
         b.rgSidetone.check(rbId)
+    }
+
+    private fun applyVolume() {
+        val step = volumeStep
+        if (step != null) {
+            b.tvVolumeLevel.text = "Volume: $step/31"
+            b.sbVolume.progress  = step
+            b.sbVolume.isEnabled = true
+        } else {
+            b.tvVolumeLevel.text = "Volume: — (start audio stream)"
+            b.sbVolume.isEnabled = false
+        }
     }
 
     private fun applyPairedDevices() {
@@ -475,6 +493,25 @@ class MainActivity : AppCompatActivity() {
                 applyPairedDevices()
             }
         }
+
+        // ponytail: voice prompts SETGET is a no-op in fw 8.x — switch is disabled in layout.
+        // b.swVoicePrompts listener removed until firmware reinstates the feature.
+
+        b.sbVolume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser || updatingUi) return
+                b.tvVolumeLevel.text = "Volume: $progress/31"
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) = Unit
+            override fun onStopTrackingTouch(sb: SeekBar) {
+                if (updatingUi) return
+                val step = sb.progress
+                sendCmd {
+                    conn!!.setVolume(step)
+                    volumeStep = step
+                }
+            }
+        })
 
         b.rgPairedDevices.setOnCheckedChangeListener { group, checkedId ->
             if (updatingUi) return@setOnCheckedChangeListener

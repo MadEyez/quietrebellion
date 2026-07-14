@@ -184,24 +184,23 @@ class TestParseSidetone:
 
 class TestParseVoicePrompts:
     def test_from_capture(self):
-        # "1.3": "41000081020000"
-        # Byte 0: 0x41 = 0b01000001 → bit6=1, bit5=0, bits4-0=0x01 (US English)
-        # Voice prompts enabled flag is at bit 5 per the original RE.
-        # 0x41 has bit 6 set but not bit 5, suggesting prompts were off
-        # at capture time (bit 6 may be a different flag).
+        # "1.3": "41000081020000" — live capture from firmware 8.2.20
+        # Byte 0: 0x41 = 0b01000001 → bit6=1 (enabled), bits4-0=0x01 (US English)
+        # Bytes 3-6: 0x81020000 LE = supported language bitmask (bits 0,7,9 = 3 langs)
         payload = bytes.fromhex("41000081020000")
         enabled, lang = parse_voice_prompts(payload)
-        assert enabled is False  # bit 5 not set in 0x41
-        assert lang == 1  # US English
+        assert enabled is True   # bit6 set in 0x41
+        assert lang == 1         # US English
 
     def test_enabled(self):
-        # 0x21 = 0b00100001 → bit5=1 (enabled), lang=1 (US English)
-        payload = bytes([0x21])
+        # 0x41 = 0b01000001 → bit6=1 (enabled), lang=1 (US English)
+        payload = bytes([0x41])
         enabled, lang = parse_voice_prompts(payload)
         assert enabled is True
         assert lang == 1
 
     def test_disabled(self):
+        # 0x01 = 0b00000001 → bit6=0 (disabled), lang=1
         enabled, lang = parse_voice_prompts(bytes([0x01]))
         assert enabled is False
         assert lang == 1
@@ -280,9 +279,9 @@ class TestBuilders:
         assert payload == bytes([1, 2])  # persist=1, level=2
 
     def test_voice_prompts_on(self):
-        payload = build_voice_prompts(True, 1)  # US English, on
-        assert payload == bytes([0x21])  # bit5=1, lang=1
+        payload = build_voice_prompts(True, 1)   # US English, on
+        assert payload == bytes([0x41])           # bit6=1, lang=1
 
     def test_voice_prompts_off(self):
         payload = build_voice_prompts(False, 1)  # US English, off
-        assert payload == bytes([0x01])  # bit5=0, lang=1
+        assert payload == bytes([0x01])           # bit6=0, lang=1

@@ -28,6 +28,42 @@ class BoseConnection(private val transport: BluetoothTransport) : Closeable {
         if (p.isNotEmpty()) p[0] != 0.toByte() else null
     } catch (_: Exception) { null }
 
+    /** Device serial number string. */
+    suspend fun serialNumber(): String? = try {
+        val (fb, fn) = QcUltra2.SerialNumber
+        QcUltra2.parseFirmware(get(fb, fn).payload)
+    } catch (_: Exception) { null }
+
+    /** Marketing model name, e.g. "Bose QC Ultra 2 HP". */
+    suspend fun modelName(): String? = try {
+        val (fb, fn) = QcUltra2.ModelName
+        QcUltra2.parseFirmware(get(fb, fn).payload)
+    } catch (_: Exception) { null }
+
+    /** Device's own Bluetooth MAC address. */
+    suspend fun btAddress(): String? = try {
+        val (fb, fn) = QcUltra2.BtAddress
+        QcUltra2.parseMac(get(fb, fn).payload)
+    } catch (_: Exception) { null }
+
+    /** MAC of the currently connected Bluetooth host. */
+    suspend fun connectedHost(): String? = try {
+        val (fb, fn) = QcUltra2.ConnectedHost
+        QcUltra2.parseMac(get(fb, fn).payload)
+    } catch (_: Exception) { null }
+
+    /** Hardware volume: (currentStep, maxSteps). */
+    suspend fun volume(): Pair<Int, Int>? = try {
+        val (fb, fn) = QcUltra2.Volume
+        QcUltra2.parseVolume(get(fb, fn).payload)
+    } catch (_: Exception) { null }
+
+    /** Voice prompts: (enabled, languageId). */
+    suspend fun voicePrompts(): Pair<Boolean, Int> {
+        val (fb, fn) = QcUltra2.VoicePrompts
+        return QcUltra2.parseVoicePrompts(get(fb, fn).payload)
+    }
+
     /** Returns set of favorited mode indices and the total mode count. */
     suspend fun favorites(): Pair<Set<Int>, Int> {
         val (fb, fn) = QcUltra2.Favorites
@@ -107,9 +143,28 @@ class BoseConnection(private val transport: BluetoothTransport) : Closeable {
 
     suspend fun setCncLevel(level: Int) {
         require(level in 0..10) { "CNC level must be 0–10" }
-        // ponytail: autoCnc=true lets the device manage level automatically → manual changes ignored.
-        // Force autoCnc=false so the explicit level is applied.
+        // Force autoCnc=false: if true, device ignores explicit level changes.
         writeAudioSettings(audioSettings().copy(cncLevel = level, autoCnc = false))
+    }
+
+    suspend fun setVoicePrompts(enabled: Boolean, languageId: Int? = null) {
+        val (fb, fn) = QcUltra2.VoicePrompts
+        val (_, currentLang) = voicePrompts()
+        val lang = languageId ?: currentLang
+        val pkt = BmapProtocol.build(fb, fn, Op.SETGET, QcUltra2.buildVoicePrompts(enabled, lang))
+        throwIfError(BmapProtocol.parse(transport.sendRecv(pkt)))
+    }
+
+    /**
+     * Set hardware volume step 0–31.
+     * Requires active A2DP stream — throws BoseProtocolException(InvalidData=0x06) otherwise.
+     * No auth needed: SETGET [5.5] confirmed unauthenticated (probed 2026-07-14).
+     */
+    suspend fun setVolume(step: Int) {
+        require(step in 0..31) { "Volume step must be 0–31" }
+        val (fb, fn) = QcUltra2.Volume
+        val pkt = BmapProtocol.build(fb, fn, Op.SETGET, byteArrayOf(step.toByte()))
+        throwIfError(BmapProtocol.parse(transport.sendRecv(pkt)))
     }
 
     suspend fun setWindBlock(enabled: Boolean) =

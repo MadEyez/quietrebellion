@@ -41,6 +41,7 @@ DeviceStatus = namedtuple("DeviceStatus", [
     "auto_answer",
     "prompts_enabled",
     "prompts_language",
+    "volume",           # (current_step, max_steps) or None if unsupported
 ])
 
 # Current audio settings (CNC, spatial, wind, ANC) from [31.10].

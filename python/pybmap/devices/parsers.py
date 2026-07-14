@@ -28,6 +28,59 @@ def parse_firmware(payload):
     return payload.decode("ascii", errors="replace")
 
 
+def parse_mac(payload):
+    """Parse a 6-byte Bluetooth MAC address. Returns 'XX:XX:XX:XX:XX:XX'."""
+    if len(payload) < 6:
+        return None
+    return ":".join("%02X" % b for b in payload[:6])
+
+
+def parse_volume(payload):
+    """Parse AudioManagement volume GET [5.5].
+
+    Returns (current_step, max_steps) tuple.
+    Layout: [max_steps, current_step]
+    ponytail: returns InvalidData (0x06) when no A2DP source active.
+    """
+    if len(payload) < 2:
+        return (0, 31)
+    return (payload[1], payload[0])
+
+
+def build_volume(step):
+    """Build volume SETGET [5.5] payload: [step].
+
+    ponytail: requires active A2DP stream; returns InvalidData otherwise.
+    No auth needed — SETGET confirmed unauthenticated (unlike SET which needs auth).
+    """
+    return bytes([step & 0xFF])
+
+
+def parse_favorites(payload):
+    """Parse favorites GET [31.8].
+
+    Layout: [total_modes, reserved, bitmask]
+    Bitmask bit N = mode N is a favourite (modes 0-7).
+
+    Returns (total_modes, set_of_favourite_indices).
+    ponytail: mask is one byte → modes 0-7 only. Upgrade: check byte[3] for modes 8-10.
+    """
+    if len(payload) < 3:
+        return (11, set())
+    total = payload[0]
+    mask  = payload[2]
+    favs  = {i for i in range(8) if mask & (1 << i)}
+    return (total, favs)
+
+
+def build_favorites(total_modes, fav_set):
+    """Build favorites SETGET [31.8] payload: [total_modes, 0x00, bitmask]."""
+    mask = 0
+    for idx in fav_set:
+        mask |= (1 << idx)
+    return bytes([total_modes, 0, mask & 0xFF])
+
+
 def parse_product_name(payload):
     """Parse device name. First byte is a flag, name starts at byte 1."""
     return payload[1:].decode("utf-8", errors="replace")
@@ -158,15 +211,32 @@ def parse_sidetone(payload):
 
 
 def parse_voice_prompts(payload):
-    """Parse voice prompts GET. Bit 5 = enabled, bits 4-0 = language ID.
+    """Parse voice prompts GET [1.3].
+
+    Firmware 8.x layout (7 bytes):
+      byte 0: bit6 = enabled, bits4-0 = language ID
+      bytes 1-2: reserved/unknown
+      bytes 3-6: 32-bit LE bitmask of supported language IDs
 
     Returns (enabled, language_id) tuple.
+    ponytail: older firmware used bit5 for enabled; bit6 observed on 8.2.20+.
     """
-    if payload:
-        enabled = bool((payload[0] >> 5) & 1)
-        lang = payload[0] & 0x1F
-        return (enabled, lang)
-    return (False, 0)
+    if not payload:
+        return (False, 0)
+    enabled = bool((payload[0] >> 6) & 1)
+    lang = payload[0] & 0x1F
+    return (enabled, lang)
+
+
+def parse_voice_prompts_supported(payload):
+    """Return set of supported language IDs from [1.3] bytes 3-6 bitmask.
+
+    Returns empty set if payload is too short (older firmware).
+    """
+    if len(payload) < 7:
+        return set()
+    mask = int.from_bytes(payload[3:7], "little")
+    return {i for i in range(32) if mask & (1 << i)}
 
 
 ANR_NAMES = {0: "off", 1: "high", 2: "wind", 3: "low"}
@@ -211,8 +281,10 @@ def build_sidetone(level):
 
 
 def build_voice_prompts(enabled, language_id):
-    """Build voice prompts SETGET payload."""
-    byte0 = ((1 if enabled else 0) << 5) | (language_id & 0x1F)
+    """Build voice prompts SETGET payload.
+    Byte 0: bit6 = enabled, bits4-0 = language ID.
+    """
+    byte0 = ((1 if enabled else 0) << 6) | (language_id & 0x1F)
     return bytes([byte0])
 
 

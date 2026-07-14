@@ -157,18 +157,23 @@ public sealed class WinsockRfcommTransport : IAsyncDisposable
     // ── Send / Receive ────────────────────────────────────────────────────────
 
     public async Task<byte[]> SendRecvAsync(byte[] packet, bool drain = false,
-        CancellationToken ct = default)
+        int timeoutMs = 0, CancellationToken ct = default)
     {
         if (_debug)
             Console.WriteLine($"[transport] TX: {Convert.ToHexString(packet)}");
 
+        // Optionally lower the receive timeout for this call (e.g. scan probes)
+        if (timeoutMs > 0)
+            setsockopt(_sock, SOL_SOCKET, SO_RCVTIMEO, ref timeoutMs, sizeof(int));
+        try
+        {
         // Send
         int sent = send(_sock, packet, packet.Length, 0);
         if (sent == SOCKET_ERROR)
             throw new SocketException(Marshal.GetLastWin32Error());
 
         // 200ms delay – matches bosectl Python transport.py time.sleep(0.2)
-        await Task.Delay(SendRecvDelay, ct);
+        await Task.Delay(timeoutMs > 0 ? Math.Min(timeoutMs / 2, 200) : (int)SendRecvDelay.TotalMilliseconds, ct);
 
         // Receive first chunk
         byte[] buf = new byte[4096];
@@ -211,6 +216,15 @@ public sealed class WinsockRfcommTransport : IAsyncDisposable
         }
 
         return data.ToArray();
+        }
+        finally
+        {
+            if (timeoutMs > 0)
+            {
+                int restoreMs = (int)RecvTimeout.TotalMilliseconds;
+                setsockopt(_sock, SOL_SOCKET, SO_RCVTIMEO, ref restoreMs, sizeof(int));
+            }
+        }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────

@@ -192,12 +192,74 @@ class BmapConnection:
         return self._get("auto_answer")
 
     def source(self):
-        """Active audio source. Returns AudioSource namedtuple.
-
-        Queries AudioManagement [5.1] for the current source type
-        (none, bluetooth, auxiliary) and associated data.
-        """
+        """Active audio source. Returns AudioSource namedtuple."""
         return self._get("source")
+
+    def volume(self):
+        """Hardware volume level. Returns (current_step, max_steps) tuple.
+
+        Raises BmapDeviceError(InvalidData) when no audio stream is active.
+        """
+        return self._get("volume")
+
+    def set_volume(self, step):
+        """Set hardware volume step (0-max_steps).
+
+        Requires an active A2DP audio stream — raises BmapDeviceError(InvalidData) otherwise.
+        No auth needed (confirmed: SETGET works, SET requires auth).
+        """
+        if not 0 <= step <= 31:
+            raise ValueError("Volume step must be 0-31")
+        feat = self._feature("volume")
+        builder = feat.get("builder")
+        self._setget("volume", builder(step))
+
+    def serial_number(self):
+        """Device serial number string."""
+        return self._get("serial_number")
+
+    def model_name(self):
+        """Marketing model name (e.g. 'Bose QC Ultra 2 HP')."""
+        return self._get("model_name")
+
+    def bt_address(self):
+        """Device's own Bluetooth MAC address."""
+        return self._get("bt_address")
+
+    def connected_host(self):
+        """MAC address of currently connected Bluetooth host."""
+        return self._get("connected_host")
+
+    def charging(self):
+        """Charging state (True=charging, False=not, None=unavailable)."""
+        try:
+            feat = self._feature("charging")
+            fblock, func = feat["addr"]
+            resp = self._transport.send_recv(bmap_packet(fblock, func, OP_GET))
+            parsed = parse_response(resp)
+            if parsed and parsed.op != OP_ERROR and parsed.payload:
+                return bool(parsed.payload[0])
+        except Exception:
+            pass
+        return None
+
+    def set_favorites(self, fav_set):
+        """Write favorite mode indices (set of int). Reads total count first."""
+        _, total = self.favorites_detail()
+        feat = self._feature("favorites")
+        builder = feat.get("builder")
+        self._setget("favorites", builder(total, fav_set))
+
+    def favorites_detail(self):
+        """Favorites as (set_of_indices, total_modes) tuple."""
+        raw = self._feature("favorites")
+        fblock, func = raw["addr"]
+        resp = self._transport.send_recv(bmap_packet(fblock, func, OP_GET))
+        parsed = parse_response(resp)
+        if parsed and parsed.payload:
+            from .devices.parsers import parse_favorites
+            return parse_favorites(parsed.payload)
+        return (set(), 11)
 
     def anr(self):
         """Active Noise Reduction mode (str: off/high/wind/low).
@@ -252,6 +314,7 @@ class BmapConnection:
             auto_pause=self._safe_read(self.auto_pause, False),
             auto_answer=self._safe_read(self.auto_answer, False),
             prompts_enabled=prompts_on, prompts_language=prompts_lang,
+            volume=self._safe_read(self.volume, None),
         )
 
     # ── Write Operations ─────────────────────────────────────────────────────
@@ -285,13 +348,12 @@ class BmapConnection:
     def set_cnc(self, level):
         """Set noise cancellation level (0-10).
 
-        Scale is inverted: 0 = maximum ANC (blocks most outside sounds),
-        10 = most ambient pass-through. The effect is only audible when
-        anc_toggle=on AND wind_block=off — wind block masks CNC changes.
+        Forces auto_cnc=False — if autoCnc is True the device ignores the
+        explicit level. (Android implementation confirmed this behaviour.)
         """
         if not 0 <= level <= 10:
             raise ValueError("CNC level must be 0-10, got %d" % level)
-        self._update_audio_settings(cnc_level=level)
+        self._update_audio_settings(cnc_level=level, auto_cnc=False)
 
     def set_anc(self, enabled):
         """Toggle Active Noise Cancellation on/off (bool)."""
@@ -342,6 +404,7 @@ class BmapConnection:
         builder = feat["builder"]
         self._setget("audio_settings", builder(
             cnc_level=overrides.get("cnc_level", settings.cnc_level),
+            auto_cnc=overrides.get("auto_cnc", settings.auto_cnc),
             spatial=overrides.get("spatial", settings.spatial),
             wind_block=overrides.get("wind_block", settings.wind_block),
             anc_toggle=overrides.get("anc_toggle", settings.anc_toggle),
@@ -380,17 +443,18 @@ class BmapConnection:
         self._setget("auto_answer", builder(enabled))
 
     def set_prompts(self, enabled):
-        """Toggle voice prompts. Preserves current language setting."""
-        current_enabled, lang_name = self.prompts()
-        # Recover language ID from name
-        lang_id = 0
-        for lid, lname in VOICE_LANGUAGES.items():
-            if lname == lang_name:
-                lang_id = lid
-                break
-        feat = self._feature("voice_prompts")
-        builder = feat.get("builder")
-        self._setget("voice_prompts", builder(enabled, lang_id))
+        """Toggle voice prompts. Preserves current language setting.
+
+        ponytail: SETGET [1.3] is accepted by fw 8.x without error but has no
+        audible effect — the feature appears removed from firmware 8.2.20+.
+        Upgrade path: re-test on a future firmware that reinstates voice prompts.
+        """
+        import warnings
+        warnings.warn(
+            "Voice prompts SETGET is a no-op in fw 8.x (accepted, no effect).",
+            stacklevel=2,
+        )
+        return  # no-op: fw 8.x accepts the packet but ignores it
 
     def power_off(self):
         """Power off the device."""
